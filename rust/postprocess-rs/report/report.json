@@ -1,0 +1,73 @@
+{
+  "schema": "rust-anything/report@1",
+  "at": "2026-12-14T12:25:11Z",
+  "port": "5a9262649d85232f",
+  "crate_name": "postprocess-rs",
+  "unit": "server/app/postprocess/",
+  "language": "Python",
+  "language_id": "python",
+  "functions": [
+    "apply_deterministic_cleanup",
+    "parse_glossary",
+    "phonetic_key",
+    "apply_phonetic_glossary"
+  ],
+  "cases": 1064,
+  "matched": 1064,
+  "accepted": 0,
+  "comparison": "comparison: exact",
+  "notes": [
+    "error messages not compared: 23 recorded errors checked by class only (`record --messages` compares the text too)"
+  ],
+  "speedup": 1.349590809623293,
+  "bench": [
+    {
+      "fn": "apply_deterministic_cleanup",
+      "cases": 237,
+      "original_ns": 29091.91279837786,
+      "rust_ns": 297554.99297929805,
+      "speedup": 0.09776986938478928
+    },
+    {
+      "fn": "parse_glossary",
+      "cases": 202,
+      "original_ns": 1735.5308561610213,
+      "rust_ns": 1391.157943006621,
+      "speedup": 1.247544080013035
+    },
+    {
+      "fn": "phonetic_key",
+      "cases": 393,
+      "original_ns": 4669.183182769713,
+      "rust_ns": 1413.707237845447,
+      "speedup": 3.302793575482967
+    },
+    {
+      "fn": "apply_phonetic_glossary",
+      "cases": 232,
+      "original_ns": 40013.32288732034,
+      "rust_ns": 4858.906431157804,
+      "speedup": 8.23504701196433
+    }
+  ],
+  "fallback_cases": 0,
+  "enabled": false,
+  "end_state": "scaffold",
+  "kept": [
+    {
+      "name": "LLMResult",
+      "file": "server/app/postprocess/llm.py",
+      "line": 21,
+      "reason": "class: decorated with `@dataclass`, public class attribute `llm_fallback`, public class attribute `text`"
+    },
+    {
+      "name": "LLMPostProcessor",
+      "file": "server/app/postprocess/llm.py",
+      "line": 26,
+      "reason": "class: `@property` method `is_configured`, async or generator method `process`, public attribute `api_key` set by `__init__`, public attribute `base_url` set by `__init__`, public attribute `model` set by `__init__`, public attribute `timeout_sec` set by `__init__`"
+    }
+  ],
+  "machine": "x86_64, 6 cores, Windows",
+  "markdown": "E:\\llm voice\\rust\\postprocess-rs\\report\\REPORT.md",
+  "svg": "E:\\llm voice\\rust\\postprocess-rs\\report\\card.svg"
+}

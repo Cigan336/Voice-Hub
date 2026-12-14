@@ -1,0 +1,133 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "server/app/postprocess/",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "postprocess-rs",
+  "exports": [
+    {
+      "name": "apply_deterministic_cleanup",
+      "file": "server/app/postprocess/deterministic.py",
+      "line": 32,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "dictionary",
+          "ts_type": "Record<string, string> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        },
+        {
+          "name": "snippets",
+          "ts_type": "Record<string, string> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        },
+        {
+          "name": "glossary",
+          "ts_type": "string[] | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parse_glossary",
+      "file": "server/app/postprocess/phonetic.py",
+      "line": 101,
+      "params": [
+        {
+          "name": "prompt",
+          "ts_type": "string | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        },
+        {
+          "name": "dictionary",
+          "ts_type": "Record<string, string> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "None"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "phonetic_key",
+      "file": "server/app/postprocess/phonetic.py",
+      "line": 123,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "apply_phonetic_glossary",
+      "file": "server/app/postprocess/phonetic.py",
+      "line": 235,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "glossary",
+          "ts_type": "string[] | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "LLMResult",
+      "file": "server/app/postprocess/llm.py",
+      "line": 21,
+      "reason": "class: decorated with `@dataclass`, public class attribute `llm_fallback`, public class attribute `text`"
+    },
+    {
+      "name": "LLMPostProcessor",
+      "file": "server/app/postprocess/llm.py",
+      "line": 26,
+      "reason": "class: `@property` method `is_configured`, async or generator method `process`, public attribute `api_key` set by `__init__`, public attribute `base_url` set by `__init__`, public attribute `model` set by `__init__`, public attribute `timeout_sec` set by `__init__`"
+    }
+  ],
+  "end_state": "scaffold"
+}
