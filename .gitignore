@@ -26,3 +26,12 @@ hf_cache/
 .idea/
 Thumbs.db
 Desktop.ini
+
+
+# Rust & rust-anything
+target/
+rust/audit.jsonl
+rust/*/cases.jsonl
+rust/*/test-inputs.jsonl
+rust/*/recorded-from.json
+apps/desktop/src-tauri/gen/

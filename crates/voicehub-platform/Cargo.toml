@@ -1,0 +1,22 @@
+[package]
+name = "voicehub-platform"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+description = "Cross-platform audio capture, sound feedback, global hotkeys, text injection, and autostart for Voice Hub"
+
+[dependencies]
+voicehub-core = { path = "../voicehub-core" }
+cpal = "0.15"
+arboard = "3"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.55"

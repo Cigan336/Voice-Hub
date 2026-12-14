@@ -1,0 +1,10 @@
+[package]
+name = "voicehub-postprocess"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+description = "Deterministic text postprocessing and phonetic IT glossary for Voice Hub"
+
+[dependencies]
+fancy-regex = "0.14"
+regex = "1.11"
