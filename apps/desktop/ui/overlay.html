@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice Hub Overlay</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        user-select: none;
+      }
+      .wrap {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 260px;
+        max-width: 440px;
+        height: 52px;
+        padding: 0 16px;
+        border-radius: 26px;
+        background: rgba(14, 18, 28, 0.94);
+        border: 1.8px solid #38bdf8;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+        transition: border-color 0.18s;
+      }
+      .pill.finalizing {
+        border-color: #f59e0b;
+      }
+      .pill.fallback {
+        border-color: #f43f5e;
+      }
+      canvas {
+        width: 78px;
+        height: 28px;
+        flex-shrink: 0;
+      }
+      .label {
+        flex: 1;
+        color: #f1f5f9;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .actions {
+        display: none;
+        align-items: center;
+        gap: 6px;
+      }
+      .pill.fallback .actions {
+        display: flex;
+      }
+      .btn-copy {
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-close {
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        border: none;
+        background: rgba(255, 255, 255, 0.12);
+        color: #e2e8f0;
+        cursor: pointer;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div id="pill" class="pill">
+        <canvas id="wave" width="78" height="28"></canvas>
+        <div id="label" class="label">Слушаю…</div>
+        <div class="actions">
+          <button id="btn-copy" class="btn-copy">Копировать</button>
+          <button id="btn-close" class="btn-close">&#x2715;</button>
+        </div>
+      </div>
+    </div>
+    <script src="overlay.js"></script>
+  </body>
+</html>

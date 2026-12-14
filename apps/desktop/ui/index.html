@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Voice Hub</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-title">Voice Hub</div>
+          <div class="brand-sub">Локальная диктовка</div>
+        </div>
+        <button class="nav-btn active" data-tab="general">Основное</button>
+        <button class="nav-btn" data-tab="models">Модели</button>
+        <button class="nav-btn" data-tab="dictionary">Словарь</button>
+        <button class="nav-btn" data-tab="history">История</button>
+
+        <div class="sidebar-footer">
+          <button id="btn-test-dictate" class="btn" style="width: 100%">
+            Тест записи
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <div class="content">
+          <!-- TAB: GENERAL -->
+          <section id="tab-general" class="tab-panel active">
+            <div class="page-head">
+              <h1>Основные настройки</h1>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Горячие клавиши</div>
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Клавиша диктовки</span>
+                  <span class="hint">Нажмите кнопку и затем сочетание на клавиатуре</span>
+                </div>
+                <button id="hotkey-main" class="hotkey-btn">ctrl+shift+space</button>
+              </div>
+
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Режим нажатия</span>
+                  <span class="hint">Нажать для старта/стопа или удерживать во время речи</span>
+                </div>
+                <div class="segmented" id="shortcut-mode-group">
+                  <button class="seg-btn active" data-mode="toggle">Toggle</button>
+                  <button class="seg-btn" data-mode="hold">Hold</button>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Вставить последнюю диктовку</span>
+                  <span class="hint">Повторная вставка последнего текста</span>
+                </div>
+                <button id="hotkey-paste-last" class="hotkey-btn">ctrl+alt+v</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Микрофон и звук</div>
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Устройство ввода</span>
+                </div>
+                <select id="mic-select" style="min-width: 260px"></select>
+              </div>
+
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Звуковые сигналы</span>
+                  <span class="hint">Мягкие сигналы старта, стопа (&ge;300 мс) и отмены</span>
+                </div>
+                <div class="slider-wrap">
+                  <input id="sounds-enabled" type="checkbox" />
+                  <input id="sound-volume" type="range" min="0" max="100" step="5" />
+                  <span id="sound-volume-label" class="hint" style="min-width: 36px">50%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Система и режим работы</div>
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Запускать вместе с системой</span>
+                </div>
+                <input id="launch-at-login" type="checkbox" />
+              </div>
+
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Где распознавать речь</span>
+                </div>
+                <div class="segmented" id="processing-mode-group">
+                  <button class="seg-btn active" data-proc="local">Локально на ПК</button>
+                  <button class="seg-btn" data-proc="server">Сервер</button>
+                </div>
+              </div>
+
+              <div id="server-fields" class="hidden" style="display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border)">
+                <div class="row">
+                  <span class="label">URL сервера</span>
+                  <input id="server-url" type="text" style="width: 280px" placeholder="http://127.0.0.1:8320" />
+                </div>
+                <div class="row">
+                  <span class="label">Bearer Token</span>
+                  <input id="api-token" type="password" style="width: 280px" />
+                </div>
+                <div class="row">
+                  <span id="server-health-label" class="hint">Статус не проверен</span>
+                  <button id="btn-check-server" class="btn">Проверить сервер</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB: MODELS -->
+          <section id="tab-models" class="tab-panel">
+            <div class="page-head">
+              <h1>Модели распознавания</h1>
+              <span class="hint">Все модели работают локально на CPU</span>
+            </div>
+
+            <div id="models-list" style="display: flex; flex-direction: column; gap: 12px"></div>
+
+            <div class="card">
+              <div class="card-title">Своя GGUF-модель</div>
+              <div class="row">
+                <input id="custom-model-path" type="text" style="flex: 1" placeholder="Путь к локальному .gguf файлу" />
+                <button id="btn-use-custom" class="btn">Использовать</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB: DICTIONARY -->
+          <section id="tab-dictionary" class="tab-panel">
+            <div class="page-head">
+              <h1>Словарь и IT-термины</h1>
+            </div>
+
+            <div class="card">
+              <div class="row-col">
+                <span class="label">Язык распознавания</span>
+                <span class="hint">ru — русский с IT-терминами, multi — автовыбор (для tinyasr)</span>
+              </div>
+              <input id="language-input" type="text" style="width: 180px" />
+            </div>
+
+            <div class="card">
+              <div class="row-col">
+                <span class="label">Глоссарий терминов для фонетического матчера</span>
+                <span class="hint">Список через запятую — исправляет искажения вроде «кибернес» &rarr; Kubernetes</span>
+              </div>
+              <textarea id="prompt-input"></textarea>
+            </div>
+
+            <div class="card">
+              <div class="row-col">
+                <span class="label">Словарь замен (что = как)</span>
+              </div>
+              <textarea id="dict-input"></textarea>
+            </div>
+
+            <div class="card">
+              <div class="row-col">
+                <span class="label">Сниппеты (фраза = вставка)</span>
+              </div>
+              <textarea id="snippets-input"></textarea>
+            </div>
+          </section>
+
+          <!-- TAB: HISTORY -->
+          <section id="tab-history" class="tab-panel">
+            <div class="page-head">
+              <h1>История диктовок</h1>
+              <button id="btn-clear-history" class="btn btn-danger">Очистить всё</button>
+            </div>
+
+            <input id="history-search" type="text" placeholder="Поиск по истории…" style="width: 100%" />
+            <div id="history-list" class="history-list"></div>
+          </section>
+        </div>
+
+        <footer class="footer-bar">
+          <span id="save-status" class="status-msg">Готово</span>
+          <button id="btn-save" class="btn btn-primary">Сохранить настройки</button>
+        </footer>
+      </main>
+    </div>
+
+    <script src="main.js"></script>
+  </body>
+</html>

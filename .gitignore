@@ -34,3 +34,4 @@ rust/audit.jsonl
 rust/*/cases.jsonl
 rust/*/test-inputs.jsonl
 rust/*/recorded-from.json
+apps/desktop/src-tauri/gen/

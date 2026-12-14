@@ -1,0 +1,17 @@
+[package]
+name = "voicehub-desktop"
+version = "2.0.0"
+edition = "2024"
+license = "MIT"
+description = "Voice Hub desktop app (Tauri v2 + native tinyasr + GigaAM-Dev)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+voicehub-core = { path = "../../../crates/voicehub-core" }
+voicehub-stt = { path = "../../../crates/voicehub-stt" }
+voicehub-platform = { path = "../../../crates/voicehub-platform" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
