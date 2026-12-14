@@ -603,11 +603,16 @@ fn transcribe_via_server(
     let wav = encode_wav_pcm16(&pcm, 16_000);
     let client =
         RemoteServerClient::new(&cfg.server_url, &cfg.api_token).map_err(|e| e.to_string())?;
+    let server_provider = if cfg.provider == "tinyasr" {
+        "tinyasr"
+    } else {
+        "gigaam"
+    };
     let resp = client
         .transcribe_audio(
             wav,
             "dictation.wav",
-            &cfg.provider,
+            server_provider,
             "raw",
             normalize_lang(&cfg.language),
             &cfg.prompt,
