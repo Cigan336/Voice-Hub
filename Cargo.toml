@@ -3,4 +3,5 @@ resolver = "2"
 members = [
     "crates/voicehub-postprocess",
     "crates/voicehub-core",
+    "crates/voicehub-stt",
 ]
