@@ -83,10 +83,39 @@
                   <span id="sound-volume-label" class="hint" style="min-width: 36px">50%</span>
                 </div>
               </div>
+
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Звук активации</span>
+                  <span class="hint">Предустановленный тон старта, стопа и отмены</span>
+                </div>
+                <select id="sound-preset" style="min-width: 220px">
+                  <option value="soft">Мягкий тон</option>
+                  <option value="chime">Колокольчик (Hex)</option>
+                  <option value="pop">Короткий клик</option>
+                  <option value="synth">Цифровой пинг</option>
+                  <option value="deep">Глубокий бас</option>
+                </select>
+              </div>
             </div>
 
             <div class="card">
               <div class="card-title">Система и режим работы</div>
+              <div class="row">
+                <div class="row-col">
+                  <span class="label">Положение пилюли</span>
+                  <span class="hint">Где показывать плавающий индикатор на активном экране</span>
+                </div>
+                <select id="overlay-position" style="min-width: 220px">
+                  <option value="bottom_center">Снизу по центру</option>
+                  <option value="top_center">Сверху по центру</option>
+                  <option value="bottom_right">Снизу справа</option>
+                  <option value="top_right">Сверху справа</option>
+                  <option value="bottom_left">Снизу слева</option>
+                  <option value="top_left">Сверху слева</option>
+                </select>
+              </div>
+
               <div class="row">
                 <div class="row-col">
                   <span class="label">Запускать вместе с системой</span>

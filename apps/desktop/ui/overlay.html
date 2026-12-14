@@ -32,24 +32,44 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        min-width: 132px;
+        min-width: 136px;
         height: 40px;
         padding: 0 18px;
         border-radius: 20px;
-        background: rgba(14, 18, 28, 0.94);
-        border: 1.8px solid #38bdf8;
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
-        transition: border-color 0.18s;
+        background: rgba(11, 15, 25, 0.92);
+        backdrop-filter: blur(10px);
+        border: 1.5px solid rgba(56, 189, 248, 0.85);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52), 0 0 14px rgba(56, 189, 248, 0.22);
+        transition:
+          transform 0.16s ease,
+          opacity 0.16s ease,
+          border-color 0.2s,
+          box-shadow 0.2s,
+          background 0.2s;
       }
       .pill.finalizing {
-        border-color: #f59e0b;
+        border-color: rgba(245, 158, 11, 0.9);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52), 0 0 14px rgba(245, 158, 11, 0.26);
       }
       .pill.fallback {
+        width: 100%;
+        padding: 0 12px 0 14px;
+        justify-content: space-between;
+        cursor: pointer;
         border-color: #f43f5e;
-        padding: 0 12px;
+        background: rgba(34, 14, 22, 0.96);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.58), 0 0 16px rgba(244, 63, 94, 0.28);
+      }
+      .pill.fallback:hover {
+        background: rgba(46, 17, 28, 0.98);
+      }
+      .pill.fallback.copied {
+        border-color: #34d399;
+        background: rgba(12, 34, 28, 0.96);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(52, 211, 153, 0.28);
       }
       canvas {
-        width: 96px;
+        width: 104px;
         height: 24px;
         flex-shrink: 0;
         display: block;
@@ -60,42 +80,50 @@
       .actions {
         display: none;
         align-items: center;
-        gap: 6px;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
       }
       .pill.fallback .actions {
         display: flex;
       }
-      .btn-copy {
-        background: #2563eb;
-        color: #fff;
-        border: none;
-        border-radius: 10px;
-        padding: 4px 10px;
-        font-size: 11.5px;
+      .fallback-hit {
+        flex: 1;
+        min-width: 0;
+        color: #fecdd3;
+        font-size: 12px;
         font-weight: 600;
-        cursor: pointer;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pill.fallback.copied .fallback-hit {
+        color: #a7f3d0;
       }
       .btn-close {
         width: 22px;
         height: 22px;
+        flex-shrink: 0;
         border-radius: 11px;
         border: none;
-        background: rgba(255, 255, 255, 0.12);
-        color: #e2e8f0;
+        background: rgba(255, 255, 255, 0.14);
+        color: #f1f5f9;
         cursor: pointer;
         font-size: 11px;
         line-height: 1;
+      }
+      .btn-close:hover {
+        background: rgba(255, 255, 255, 0.24);
       }
     </style>
   </head>
   <body>
     <div class="wrap">
       <div id="pill" class="pill">
-        <canvas id="wave" width="96" height="24"></canvas>
+        <canvas id="wave" width="104" height="24"></canvas>
         <div class="actions">
-          <button id="btn-copy" class="btn-copy">Копировать</button>
-          <button id="btn-close" class="btn-close">&#x2715;</button>
+          <span id="fallback-hit" class="fallback-hit">Не вставилось — нажмите, чтобы скопировать</span>
+          <button id="btn-close" class="btn-close" aria-label="Закрыть">&#x2715;</button>
         </div>
       </div>
     </div>

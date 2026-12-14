@@ -5,13 +5,15 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Position};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 use voicehub_core::config::AppConfig;
 use voicehub_core::history::HistoryStore;
 use voicehub_platform::audio::AudioRecorder;
 use voicehub_platform::hotkeys::{HotkeyEvent, HotkeyHandle, ShortcutMode, start_hotkey_listener};
 use voicehub_platform::injector::TextInjector;
-use voicehub_platform::sounds::{SoundKind, play_sound_async, should_play_stop_sound};
+use voicehub_platform::sounds::{
+    SoundKind, SoundPreset, play_sound_with_preset_async, should_play_stop_sound,
+};
 use voicehub_stt::events::{PostprocessOptions, SttEvent};
 use voicehub_stt::gigaam_engine::GigaAmEngine;
 use voicehub_stt::models::{
@@ -74,22 +76,65 @@ pub fn emit_overlay(app: &AppHandle, mode: &str, text: &str, level: f32, reason:
 }
 
 pub fn show_overlay_window(app: &AppHandle) {
+    show_overlay_window_sized(app, false);
+}
+
+fn compute_overlay_origin(
+    rect: voicehub_platform::window::MonitorRect,
+    win_w: i32,
+    win_h: i32,
+    margin: i32,
+    position: &str,
+) -> (i32, i32) {
+    let center_x = rect.left + (rect.width - win_w) / 2;
+    let right_x = rect.left + rect.width - win_w - margin;
+    let left_x = rect.left + margin;
+    let top_y = rect.top + margin;
+    let bottom_y = rect.top + rect.height - win_h - margin;
+
+    match position.trim().to_ascii_lowercase().as_str() {
+        "top_center" => (center_x, top_y),
+        "bottom_right" => (right_x, bottom_y),
+        "top_right" => (right_x, top_y),
+        "bottom_left" => (left_x, bottom_y),
+        "top_left" => (left_x, top_y),
+        _ => (center_x, bottom_y),
+    }
+}
+
+pub fn show_overlay_window_sized(app: &AppHandle, wide: bool) {
     let Some(win) = app.get_webview_window("overlay") else {
         return;
     };
-    let (win_w, win_h) = win
-        .outer_size()
-        .map(|s| (s.width as i32, s.height as i32))
-        .unwrap_or((176, 56));
+    let overlay_pos = {
+        let state = app.state::<AppState>();
+        let g = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        g.overlay_position.clone()
+    };
+
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let (logical_w, logical_h) = if wide { (360.0, 58.0) } else { (176.0, 56.0) };
+    let win_w = (logical_w * scale).round() as i32;
+    let win_h = (logical_h * scale).round() as i32;
+    let margin = (28.0 * scale).round() as i32;
 
     if let Some(rect) = voicehub_platform::window::active_monitor_work_area() {
-        let x = rect.left + (rect.width - win_w) / 2;
-        let y = rect.top + rect.height - win_h - 28;
+        let (x, y) = compute_overlay_origin(rect, win_w, win_h, margin, &overlay_pos);
         #[cfg(target_os = "windows")]
         if let Ok(hwnd) = win.hwnd() {
-            voicehub_platform::window::show_overlay_no_activate(hwnd.0 as isize, x, y);
+            voicehub_platform::window::show_overlay_no_activate(
+                hwnd.0 as isize,
+                x,
+                y,
+                win_w,
+                win_h,
+            );
             return;
         }
+        let _ = win.set_size(Size::Physical(PhysicalSize::new(
+            win_w as u32,
+            win_h as u32,
+        )));
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
         let _ = win.show();
         return;
@@ -98,8 +143,17 @@ pub fn show_overlay_window(app: &AppHandle) {
     if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
         let mon_pos = monitor.position();
         let mon_size = monitor.size();
-        let x = mon_pos.x + ((mon_size.width as i32 - win_w) / 2);
-        let y = mon_pos.y + mon_size.height as i32 - win_h - 28;
+        let rect = voicehub_platform::window::MonitorRect {
+            left: mon_pos.x,
+            top: mon_pos.y,
+            width: mon_size.width as i32,
+            height: mon_size.height as i32,
+        };
+        let (x, y) = compute_overlay_origin(rect, win_w, win_h, margin, &overlay_pos);
+        let _ = win.set_size(Size::Physical(PhysicalSize::new(
+            win_w as u32,
+            win_h as u32,
+        )));
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
     }
     let _ = win.show();
@@ -108,6 +162,10 @@ pub fn show_overlay_window(app: &AppHandle) {
 pub fn hide_overlay_window(app: &AppHandle) {
     emit_overlay(app, "idle", "", 0.0, "");
     if let Some(win) = app.get_webview_window("overlay") {
+        #[cfg(target_os = "windows")]
+        if let Ok(hwnd) = win.hwnd() {
+            voicehub_platform::window::hide_overlay_native(hwnd.0 as isize);
+        }
         let _ = win.hide();
     }
 }
@@ -188,7 +246,11 @@ pub fn start_recording(app: &AppHandle) {
     }
 
     if cfg.sounds_enabled {
-        play_sound_async(SoundKind::Start, cfg.sound_volume);
+        play_sound_with_preset_async(
+            SoundKind::Start,
+            SoundPreset::parse(&cfg.sound_preset),
+            cfg.sound_volume,
+        );
     }
 
     show_overlay_window(app);
@@ -207,7 +269,7 @@ pub fn start_recording(app: &AppHandle) {
             let _ = app_audio.emit("overlay:level", level);
         }),
         Arc::new(move |err| {
-            show_overlay_window(&app_err);
+            show_overlay_window_sized(&app_err, true);
             emit_overlay(&app_err, "fallback", "", 0.0, &format!("Микрофон: {err}"));
         }),
     ) {
@@ -220,6 +282,7 @@ pub fn start_recording(app: &AppHandle) {
             {
                 hk.set_cancel_armed(false);
             }
+            show_overlay_window_sized(app, true);
             emit_overlay(app, "fallback", "", 0.0, &err.to_string());
             return;
         }
@@ -278,7 +341,11 @@ pub fn stop_recording(app: &AppHandle) {
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     if cfg.sounds_enabled && should_play_stop_sound(elapsed_ms) {
-        play_sound_async(SoundKind::Stop, cfg.sound_volume);
+        play_sound_with_preset_async(
+            SoundKind::Stop,
+            SoundPreset::parse(&cfg.sound_preset),
+            cfg.sound_volume,
+        );
     }
 
     rec.recorder.stop();
@@ -318,7 +385,11 @@ pub fn cancel_recording(app: &AppHandle) {
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     if cfg.sounds_enabled {
-        play_sound_async(SoundKind::Cancel, cfg.sound_volume);
+        play_sound_with_preset_async(
+            SoundKind::Cancel,
+            SoundPreset::parse(&cfg.sound_preset),
+            cfg.sound_volume,
+        );
     }
 
     rec.recorder.stop();
@@ -344,7 +415,7 @@ pub fn paste_last_dictation(app: &AppHandle) {
     let mut injector = TextInjector::default();
     injector.begin_session();
     if let Err(err) = injector.type_text(&entry.text) {
-        show_overlay_window(app);
+        show_overlay_window_sized(app, true);
         emit_overlay(app, "fallback", &entry.text, 0.0, &err.to_string());
     }
 }
@@ -394,7 +465,7 @@ fn run_stt_worker(
 
             if already_typed {
                 if let Some(err) = live_inject_err {
-                    show_overlay_window(app);
+                    show_overlay_window_sized(app, true);
                     emit_overlay(app, "fallback", &trimmed, 0.0, &err);
                 } else {
                     hide_overlay_window(app);
@@ -410,13 +481,13 @@ fn run_stt_worker(
             match inject_res {
                 Ok(()) => hide_overlay_window(app),
                 Err(err) => {
-                    show_overlay_window(app);
+                    show_overlay_window_sized(app, true);
                     emit_overlay(app, "fallback", &trimmed, 0.0, &err.to_string());
                 }
             }
         }
         Err(err) => {
-            show_overlay_window(app);
+            show_overlay_window_sized(app, true);
             emit_overlay(app, "fallback", "", 0.0, &err);
         }
     }

@@ -173,6 +173,12 @@ fn def_true() -> bool {
 fn def_sound_volume() -> u8 {
     50
 }
+fn def_overlay_position() -> String {
+    "bottom_center".to_string()
+}
+fn def_sound_preset() -> String {
+    "soft".to_string()
+}
 fn def_llm_base_url() -> String {
     "https://openrouter.ai/api/v1".to_string()
 }
@@ -230,6 +236,10 @@ pub struct AppConfig {
     pub sounds_enabled: bool,
     #[serde(default = "def_sound_volume")]
     pub sound_volume: u8,
+    #[serde(default = "def_sound_preset")]
+    pub sound_preset: String,
+    #[serde(default = "def_overlay_position")]
+    pub overlay_position: String,
     #[serde(default)]
     pub launch_at_login: bool,
     #[serde(default)]
@@ -268,6 +278,8 @@ impl Default for AppConfig {
             microphone_index: None,
             sounds_enabled: true,
             sound_volume: def_sound_volume(),
+            sound_preset: def_sound_preset(),
+            overlay_position: def_overlay_position(),
             launch_at_login: false,
             groq_fallback_key: String::new(),
             llm_cleanup_enabled: false,
@@ -362,16 +374,22 @@ mod tests {
         assert_eq!(loaded.shortcut_mode, "toggle");
         assert_eq!(loaded.paste_last_hotkey, "ctrl+alt+v");
         assert_eq!(loaded.sound_volume, 50);
+        assert_eq!(loaded.sound_preset, "soft");
+        assert_eq!(loaded.overlay_position, "bottom_center");
 
         let mut cfg = AppConfig::default();
         cfg.shortcut_mode = "hold".to_string();
         cfg.sound_volume = 80;
+        cfg.sound_preset = "chime".to_string();
+        cfg.overlay_position = "top_right".to_string();
         cfg.snippets.insert("мой сервер".into(), "10.0.0.1".into());
         cfg.save(Some(&tmp)).unwrap();
 
         let reloaded = AppConfig::load(Some(&tmp));
         assert_eq!(reloaded.shortcut_mode, "hold");
         assert_eq!(reloaded.sound_volume, 80);
+        assert_eq!(reloaded.sound_preset, "chime");
+        assert_eq!(reloaded.overlay_position, "top_right");
         assert_eq!(
             reloaded.snippets.get("мой сервер").map(String::as_str),
             Some("10.0.0.1")

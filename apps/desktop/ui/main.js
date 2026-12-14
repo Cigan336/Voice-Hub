@@ -207,17 +207,24 @@ document.querySelectorAll("#processing-mode-group .seg-btn").forEach((btn) => {
   });
 });
 
-// Sound volume slider + preview
+// Sound volume slider + preset preview
 const volSlider = document.getElementById("sound-volume");
 const volLabel = document.getElementById("sound-volume-label");
+const soundPresetSelect = document.getElementById("sound-preset");
+const overlayPositionSelect = document.getElementById("overlay-position");
+
 volSlider.addEventListener("input", () => {
   volLabel.textContent = `${volSlider.value}%`;
 });
 volSlider.addEventListener("change", () => {
   const vol = Number(volSlider.value);
   if (document.getElementById("sounds-enabled").checked && vol > 0) {
-    invoke("preview_sound", { volume: vol });
+    invoke("preview_sound", { volume: vol, preset: soundPresetSelect.value });
   }
+});
+soundPresetSelect.addEventListener("change", () => {
+  const vol = Number(volSlider.value) || 50;
+  invoke("preview_sound", { volume: vol, preset: soundPresetSelect.value });
 });
 
 // Server check
@@ -403,6 +410,8 @@ async function loadAll() {
   document.getElementById("sounds-enabled").checked = Boolean(cfg.sounds_enabled);
   volSlider.value = String(cfg.sound_volume ?? 50);
   volLabel.textContent = `${volSlider.value}%`;
+  soundPresetSelect.value = cfg.sound_preset || "soft";
+  overlayPositionSelect.value = cfg.overlay_position || "bottom_center";
   document.getElementById("launch-at-login").checked = Boolean(cfg.launch_at_login);
 
   document.getElementById("server-url").value = cfg.server_url || "";
@@ -425,6 +434,8 @@ async function saveCurrentConfig() {
     microphone_index: micVal === "" ? null : Number(micVal),
     sounds_enabled: document.getElementById("sounds-enabled").checked,
     sound_volume: Number(volSlider.value),
+    sound_preset: soundPresetSelect.value || "soft",
+    overlay_position: overlayPositionSelect.value || "bottom_center",
     launch_at_login: document.getElementById("launch-at-login").checked,
     server_url: document.getElementById("server-url").value.trim(),
     api_token: document.getElementById("api-token").value.trim(),

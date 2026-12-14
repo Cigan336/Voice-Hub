@@ -51,10 +51,10 @@ pub fn active_monitor_work_area() -> Option<MonitorRect> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn show_overlay_no_activate(raw_hwnd: isize, x: i32, y: i32) {
+pub fn show_overlay_no_activate(raw_hwnd: isize, x: i32, y: i32, width: i32, height: i32) {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE, SWP_SHOWWINDOW,
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW,
         SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
 
@@ -74,12 +74,30 @@ pub fn show_overlay_no_activate(raw_hwnd: isize, x: i32, y: i32) {
             HWND_TOPMOST,
             x,
             y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            width.max(1),
+            height.max(1),
+            SWP_NOACTIVATE | SWP_SHOWWINDOW,
         );
     }
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn show_overlay_no_activate(_raw_hwnd: isize, _x: i32, _y: i32) {}
+pub fn show_overlay_no_activate(_raw_hwnd: isize, _x: i32, _y: i32, _width: i32, _height: i32) {}
+
+#[cfg(target_os = "windows")]
+pub fn hide_overlay_native(raw_hwnd: isize) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+
+    if raw_hwnd == 0 {
+        return;
+    }
+    let hwnd = raw_hwnd as HWND;
+    // SAFETY: valid native window handle supplied by Tauri `WebviewWindow::hwnd()`.
+    unsafe {
+        ShowWindow(hwnd, SW_HIDE);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn hide_overlay_native(_raw_hwnd: isize) {}

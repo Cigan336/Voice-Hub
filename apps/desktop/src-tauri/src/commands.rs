@@ -10,7 +10,7 @@ use voicehub_platform::audio::{InputDeviceInfo, list_input_devices};
 use voicehub_platform::autostart::{is_autostart_enabled, set_autostart};
 use voicehub_platform::hotkeys::format_hotkey_combo;
 use voicehub_platform::injector::copy_to_clipboard;
-use voicehub_platform::sounds::{SoundKind, play_sound_async};
+use voicehub_platform::sounds::{SoundKind, SoundPreset, play_sound_with_preset_async};
 use voicehub_stt::models::{
     ModelDescriptor, default_models_dir, ensure_gigaam_model, ensure_tinyasr_models, list_models,
 };
@@ -73,8 +73,9 @@ pub fn list_microphones() -> Result<Vec<InputDeviceInfo>, String> {
 }
 
 #[tauri::command]
-pub fn preview_sound(volume: u8) {
-    play_sound_async(SoundKind::Start, volume);
+pub fn preview_sound(volume: u8, preset: Option<String>) {
+    let p = SoundPreset::parse(preset.as_deref().unwrap_or("soft"));
+    play_sound_with_preset_async(SoundKind::Start, p, volume);
 }
 
 #[tauri::command]
