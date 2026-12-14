@@ -3,25 +3,31 @@ use std::time::{Duration, Instant};
 
 use crate::PlatformError;
 
-pub fn sanitize_text(text: &str) -> String {
-    let replaced: String = text
-        .chars()
-        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
-        .collect();
-    let mut out = String::with_capacity(replaced.len());
+pub fn sanitize_chunk_preserve_leading(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     let mut prev_space = false;
-    for ch in replaced.chars() {
-        if ch == ' ' {
+    for ch in text.chars() {
+        let c = if ch == '\r' || ch == '\n' { ' ' } else { ch };
+        if c == ' ' {
             if !prev_space {
                 out.push(' ');
             }
             prev_space = true;
         } else {
-            out.push(ch);
+            out.push(c);
             prev_space = false;
         }
     }
-    out.trim().to_string()
+    while out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+
+pub fn sanitize_text(text: &str) -> String {
+    sanitize_chunk_preserve_leading(text)
+        .trim_start()
+        .to_string()
 }
 
 #[cfg(target_os = "windows")]
@@ -230,6 +236,15 @@ impl TextInjector {
 
     pub fn type_text(&self, raw_text: &str) -> Result<(), PlatformError> {
         let text = sanitize_text(raw_text);
+        self.inject_sanitized(&text)
+    }
+
+    pub fn type_chunk(&self, raw_text: &str) -> Result<(), PlatformError> {
+        let text = sanitize_chunk_preserve_leading(raw_text);
+        self.inject_sanitized(&text)
+    }
+
+    fn inject_sanitized(&self, text: &str) -> Result<(), PlatformError> {
         if text.is_empty() {
             return Ok(());
         }
@@ -245,10 +260,10 @@ impl TextInjector {
         wait_for_modifiers_release(Duration::from_millis(350));
 
         if text.chars().count() <= 40 {
-            imp::send_unicode(&text);
+            imp::send_unicode(text);
             Ok(())
         } else {
-            imp::paste_via_clipboard(&text)
+            imp::paste_via_clipboard(text)
         }
     }
 
@@ -288,5 +303,15 @@ mod tests {
         );
         assert_eq!(sanitize_text("  много   пробелов \n "), "много пробелов");
         assert_eq!(sanitize_text(""), "");
+    }
+
+    #[test]
+    fn preserves_single_leading_space_for_chunks() {
+        assert_eq!(
+            sanitize_chunk_preserve_leading("  следующее\nслово  "),
+            " следующее слово"
+        );
+        assert_eq!(sanitize_chunk_preserve_leading("начало  "), "начало");
+        assert_eq!(sanitize_chunk_preserve_leading("   \n "), "");
     }
 }

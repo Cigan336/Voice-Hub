@@ -24,12 +24,14 @@ fn lookup_vk(part: &str) -> Option<u32> {
         "pgup" => Some(0x21),
         "pgdn" => Some(0x22),
         "pause" => Some(0x13),
-        "caps" => Some(0x14),
+        "caps" | "capslock" => Some(0x14),
+        "scrolllock" => Some(0x91),
+        "numlock" => Some(0x90),
         "`" | "grave" => Some(0xC0),
         _ => {
             if let Some(num_str) = part.strip_prefix('f') {
                 if let Ok(n) = num_str.parse::<u32>() {
-                    if (1..=12).contains(&n) {
+                    if (1..=24).contains(&n) {
                         return Some(0x6F + n);
                     }
                 }
@@ -79,6 +81,36 @@ pub fn parse_hotkey(hotkey_str: &str) -> Result<(u32, u32), String> {
         return Err(format!("No main key found in hotkey: {hotkey_str}"));
     };
     Ok((mods, code))
+}
+
+/// Canonical virtual-key code when the hotkey is a single standalone modifier (e.g. `"alt"`, `"lalt"`).
+pub fn parse_single_modifier_vk(hotkey_str: &str) -> Option<u32> {
+    let norm = hotkey_str.trim().to_ascii_lowercase();
+    if norm.is_empty() || norm.contains('+') {
+        return None;
+    }
+    match norm.as_str() {
+        "alt" => Some(0x12),
+        "lalt" | "altleft" => Some(0xA4),
+        "ralt" | "altright" => Some(0xA5),
+        "ctrl" | "control" => Some(0x11),
+        "lctrl" | "controlleft" => Some(0xA2),
+        "rctrl" | "controlright" => Some(0xA3),
+        "shift" => Some(0x10),
+        "lshift" | "shiftleft" => Some(0xA0),
+        "rshift" | "shiftright" => Some(0xA1),
+        "win" | "super" | "lwin" | "metaleft" => Some(0x5B),
+        "rwin" | "metaright" => Some(0x5C),
+        _ => None,
+    }
+}
+
+/// Validate either a regular `RegisterHotKey` chord or a standalone modifier hotkey.
+pub fn validate_hotkey(hotkey_str: &str) -> Result<(), String> {
+    if parse_single_modifier_vk(hotkey_str).is_some() {
+        return Ok(());
+    }
+    parse_hotkey(hotkey_str).map(|_| ())
 }
 
 pub fn default_data_dir() -> PathBuf {
@@ -294,6 +326,20 @@ mod tests {
         assert!(parse_hotkey("").is_err());
         assert!(parse_hotkey("ctrl+shift").is_err());
         assert!(parse_hotkey("ctrl+unknown_key").is_err());
+    }
+
+    #[test]
+    fn validates_solo_modifiers_and_single_keys() {
+        assert_eq!(parse_single_modifier_vk("alt"), Some(0x12));
+        assert_eq!(parse_single_modifier_vk("lalt"), Some(0xA4));
+        assert_eq!(parse_single_modifier_vk("ralt"), Some(0xA5));
+        assert_eq!(parse_single_modifier_vk("ctrl+alt"), None);
+        assert!(validate_hotkey("alt").is_ok());
+        assert!(validate_hotkey("lalt").is_ok());
+        assert!(validate_hotkey("ralt").is_ok());
+        assert!(validate_hotkey("f8").is_ok());
+        assert!(validate_hotkey("caps").is_ok());
+        assert!(validate_hotkey("").is_err());
     }
 
     #[test]

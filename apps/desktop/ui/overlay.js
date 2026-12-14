@@ -2,7 +2,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const pill = document.getElementById("pill");
-const label = document.getElementById("label");
+const btnCopy = document.getElementById("btn-copy");
 const canvas = document.getElementById("wave");
 const ctx = canvas.getContext("2d");
 
@@ -45,13 +45,13 @@ function drawWave() {
   ctx.fillStyle = grad;
 
   const barW = 3.2;
-  const gap = 2.8;
+  const gap = 3.6;
   const totalW = bars.length * barW + (bars.length - 1) * gap;
   const startX = (canvas.width - totalW) / 2.0;
   const cy = canvas.height / 2.0;
 
   for (let i = 0; i < bars.length; i++) {
-    const h = Math.max(4, Math.min(canvas.height - 4, bars[i] * (canvas.height - 4)));
+    const h = Math.max(3.6, Math.min(canvas.height - 4, bars[i] * (canvas.height - 4)));
     const x = startX + i * (barW + gap);
     const y = cy - h / 2.0;
     ctx.beginPath();
@@ -75,13 +75,11 @@ listen("overlay:state", (ev) => {
 
   if (mode === "fallback") {
     fallbackText = payload.text || "";
-    label.textContent = fallbackText
-      ? payload.reason || "Нажмите «Копировать»"
-      : payload.reason || "Ошибка распознавания";
+    btnCopy.style.display = fallbackText ? "inline-block" : "none";
+    pill.title = payload.reason || (fallbackText ? "Нажмите «Копировать»" : "Ошибка распознавания");
   } else {
     fallbackText = "";
-    const txt = payload.text || "Слушаю…";
-    label.textContent = txt.length > 52 ? "…" + txt.slice(-51) : txt;
+    pill.title = "";
   }
 });
 

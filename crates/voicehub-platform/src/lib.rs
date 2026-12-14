@@ -3,6 +3,7 @@ pub mod autostart;
 pub mod hotkeys;
 pub mod injector;
 pub mod sounds;
+pub mod window;
 
 use thiserror::Error;
 

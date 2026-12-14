@@ -4,7 +4,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use voicehub_core::config::parse_hotkey;
+use voicehub_core::config::{parse_hotkey, parse_single_modifier_vk, validate_hotkey};
 
 use crate::PlatformError;
 
@@ -41,10 +41,28 @@ pub fn format_hotkey_combo(
     meta: bool,
     key: &str,
 ) -> Result<String, PlatformError> {
+    let trimmed = key.trim().to_ascii_lowercase();
+    if !ctrl && !shift && !alt && !meta && parse_single_modifier_vk(&trimmed).is_some() {
+        let canonical = match trimmed.as_str() {
+            "altleft" => "lalt",
+            "altright" => "ralt",
+            "control" => "ctrl",
+            "controlleft" => "lctrl",
+            "controlright" => "rctrl",
+            "shiftleft" => "lshift",
+            "shiftright" => "rshift",
+            "super" | "lwin" | "metaleft" => "lwin",
+            "rwin" | "metaright" => "rwin",
+            other => other,
+        };
+        validate_hotkey(canonical).map_err(PlatformError::Hotkey)?;
+        return Ok(canonical.to_string());
+    }
+
     let mapped = if key == " " {
         "space".to_string()
     } else {
-        match key.trim().to_ascii_lowercase().as_str() {
+        match trimmed.as_str() {
             "" => {
                 return Err(PlatformError::Hotkey(
                     "Нажмите основную клавишу сочетания".to_string(),
@@ -52,6 +70,7 @@ pub fn format_hotkey_combo(
             }
             "spacebar" | "space" => "space".to_string(),
             "escape" | "esc" => "esc".to_string(),
+            "capslock" => "caps".to_string(),
             "backquote" | "`" => "`".to_string(),
             other => other.to_string(),
         }
@@ -73,7 +92,7 @@ pub fn format_hotkey_combo(
     parts.push(mapped);
 
     let candidate = parts.join("+");
-    parse_hotkey(&candidate).map_err(PlatformError::Hotkey)?;
+    validate_hotkey(&candidate).map_err(PlatformError::Hotkey)?;
     Ok(candidate)
 }
 
@@ -103,6 +122,24 @@ impl Drop for HotkeyHandle {
 }
 
 #[cfg(target_os = "windows")]
+#[derive(Debug, Clone, Copy)]
+enum MainBinding {
+    Registered { mods: u32, vk: u32 },
+    SoloModifier { vk: u32 },
+}
+
+#[cfg(target_os = "windows")]
+fn is_same_modifier_family(solo_vk: u32, candidate_vk: u32) -> bool {
+    match solo_vk {
+        0x12 | 0xA4 | 0xA5 => matches!(candidate_vk, 0x12 | 0xA4 | 0xA5),
+        0x11 | 0xA2 | 0xA3 => matches!(candidate_vk, 0x11 | 0xA2 | 0xA3),
+        0x10 | 0xA0 | 0xA1 => matches!(candidate_vk, 0x10 | 0xA0 | 0xA1),
+        0x5B | 0x5C => matches!(candidate_vk, 0x5B | 0x5C),
+        other => candidate_vk == other,
+    }
+}
+
+#[cfg(target_os = "windows")]
 pub fn start_hotkey_listener<F>(
     main_hotkey: &str,
     paste_last_hotkey: &str,
@@ -122,7 +159,12 @@ where
     const ID_CANCEL: i32 = 2;
     const ID_PASTE_LAST: i32 = 3;
 
-    let (main_mods, main_vk) = parse_hotkey(main_hotkey).map_err(PlatformError::Hotkey)?;
+    let main_binding = if let Some(vk) = parse_single_modifier_vk(main_hotkey) {
+        MainBinding::SoloModifier { vk }
+    } else {
+        let (mods, vk) = parse_hotkey(main_hotkey).map_err(PlatformError::Hotkey)?;
+        MainBinding::Registered { mods, vk }
+    };
     let paste_parsed = if paste_last_hotkey.trim().is_empty() {
         None
     } else {
@@ -138,14 +180,20 @@ where
     let handle = thread::Builder::new()
         .name("voicehub-hotkeys".to_string())
         .spawn(move || {
-            // SAFETY: called on the dedicated Win32 message-pump thread.
-            let ok_main = unsafe { RegisterHotKey(null_mut(), ID_MAIN, main_mods, main_vk) } != 0;
-            if !ok_main {
-                let _ = ready_tx.send(Err(PlatformError::Hotkey(
-                    "Не удалось зарегистрировать основную горячую клавишу".to_string(),
-                )));
-                return;
-            }
+            let main_registered = match main_binding {
+                MainBinding::Registered { mods, vk } => {
+                    // SAFETY: called on the dedicated Win32 message-pump thread.
+                    let ok = unsafe { RegisterHotKey(null_mut(), ID_MAIN, mods, vk) } != 0;
+                    if !ok {
+                        let _ = ready_tx.send(Err(PlatformError::Hotkey(
+                            "Не удалось зарегистрировать основную горячую клавишу".to_string(),
+                        )));
+                        return;
+                    }
+                    true
+                }
+                MainBinding::SoloModifier { .. } => false,
+            };
 
             let mut paste_registered = false;
             if let Some((p_mods, p_vk)) = paste_parsed {
@@ -158,6 +206,8 @@ where
 
             let mut cancel_registered = false;
             let mut holding = false;
+            let mut solo_prev_down = false;
+            let mut solo_dirty = false;
 
             while !stop_worker.load(Ordering::Relaxed) {
                 let want_cancel = cancel_worker.load(Ordering::Relaxed);
@@ -192,11 +242,56 @@ where
                     }
                 }
 
-                if mode == ShortcutMode::Hold && holding {
-                    let down = (unsafe { GetAsyncKeyState(main_vk as i32) } as u16 & 0x8000) != 0;
-                    if !down {
-                        holding = false;
-                        on_event(HotkeyEvent::Stop);
+                match main_binding {
+                    MainBinding::Registered { vk, .. } => {
+                        if mode == ShortcutMode::Hold && holding {
+                            let down =
+                                (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0;
+                            if !down {
+                                holding = false;
+                                on_event(HotkeyEvent::Stop);
+                            }
+                        }
+                    }
+                    MainBinding::SoloModifier { vk } => {
+                        let down = (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0;
+                        match mode {
+                            ShortcutMode::Hold => {
+                                if down && !solo_prev_down {
+                                    holding = true;
+                                    on_event(HotkeyEvent::Start);
+                                } else if !down && solo_prev_down && holding {
+                                    holding = false;
+                                    on_event(HotkeyEvent::Stop);
+                                }
+                            }
+                            ShortcutMode::Toggle => {
+                                if down && !solo_prev_down {
+                                    solo_dirty = false;
+                                }
+                                if down && !solo_dirty {
+                                    for candidate in 0x08u32..=0xFEu32 {
+                                        if is_same_modifier_family(vk, candidate) {
+                                            continue;
+                                        }
+                                        let other_down =
+                                            (unsafe { GetAsyncKeyState(candidate as i32) } as u16
+                                                & 0x8000)
+                                                != 0;
+                                        if other_down {
+                                            solo_dirty = true;
+                                            break;
+                                        }
+                                    }
+                                } else if !down && solo_prev_down {
+                                    if !solo_dirty {
+                                        on_event(HotkeyEvent::Toggle);
+                                    }
+                                    solo_dirty = false;
+                                }
+                            }
+                        }
+                        solo_prev_down = down;
                     }
                 }
 
@@ -209,7 +304,9 @@ where
             if paste_registered {
                 unsafe { UnregisterHotKey(null_mut(), ID_PASTE_LAST) };
             }
-            unsafe { UnregisterHotKey(null_mut(), ID_MAIN) };
+            if main_registered {
+                unsafe { UnregisterHotKey(null_mut(), ID_MAIN) };
+            }
         })
         .map_err(|e| PlatformError::Hotkey(e.to_string()))?;
 
@@ -242,9 +339,9 @@ pub fn start_hotkey_listener<F>(
 where
     F: Fn(HotkeyEvent) + Send + Sync + 'static,
 {
-    parse_hotkey(main_hotkey).map_err(PlatformError::Hotkey)?;
+    validate_hotkey(main_hotkey).map_err(PlatformError::Hotkey)?;
     if !paste_last_hotkey.trim().is_empty() {
-        parse_hotkey(paste_last_hotkey).map_err(PlatformError::Hotkey)?;
+        validate_hotkey(paste_last_hotkey).map_err(PlatformError::Hotkey)?;
     }
     Ok(HotkeyHandle {
         stop_flag: Arc::new(AtomicBool::new(false)),
@@ -266,6 +363,18 @@ mod tests {
         assert_eq!(
             format_hotkey_combo(true, false, true, false, "V").unwrap(),
             "ctrl+alt+v"
+        );
+        assert_eq!(
+            format_hotkey_combo(false, false, false, false, "AltLeft").unwrap(),
+            "lalt"
+        );
+        assert_eq!(
+            format_hotkey_combo(false, false, false, false, "ralt").unwrap(),
+            "ralt"
+        );
+        assert_eq!(
+            format_hotkey_combo(false, false, false, false, "f8").unwrap(),
+            "f8"
         );
         assert!(format_hotkey_combo(true, false, false, false, "").is_err());
         assert_eq!(ShortcutMode::parse("hold"), ShortcutMode::Hold);

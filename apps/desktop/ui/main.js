@@ -3,6 +3,7 @@ const { listen } = window.__TAURI__.event;
 
 let currentConfig = null;
 let capturingTarget = null;
+let pendingSoloMod = null;
 
 function setStatus(text, kind = "") {
   const el = document.getElementById("save-status");
@@ -42,18 +43,36 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 });
 
 // Interactive hotkey recorder
-function bindHotkeyButton(btnEl, onAssigned) {
+function modTokenFromEvent(ev) {
+  const byCode = {
+    AltLeft: "lalt",
+    AltRight: "ralt",
+    ControlLeft: "lctrl",
+    ControlRight: "rctrl",
+    ShiftLeft: "lshift",
+    ShiftRight: "rshift",
+    MetaLeft: "lwin",
+    MetaRight: "rwin",
+  };
+  if (ev.code && byCode[ev.code]) return byCode[ev.code];
+  const byKey = { Alt: "alt", Control: "ctrl", Shift: "shift", Meta: "win", OS: "win" };
+  return byKey[ev.key] || "";
+}
+
+function bindHotkeyButton(btnEl) {
   btnEl.addEventListener("click", () => {
     if (capturingTarget === btnEl) {
       capturingTarget = null;
+      pendingSoloMod = null;
       btnEl.classList.remove("recording");
       btnEl.textContent = btnEl.dataset.prevText || "";
       return;
     }
     capturingTarget = btnEl;
+    pendingSoloMod = null;
     btnEl.dataset.prevText = btnEl.textContent;
     btnEl.classList.add("recording");
-    btnEl.textContent = "Нажмите сочетание…";
+    btnEl.textContent = "Нажмите клавишу…";
   });
 }
 
@@ -65,7 +84,26 @@ window.addEventListener(
     ev.stopPropagation();
 
     const modKeys = new Set(["Control", "Shift", "Alt", "Meta", "OS"]);
-    if (modKeys.has(ev.key)) return;
+    if (modKeys.has(ev.key)) {
+      const modCount =
+        Number(ev.ctrlKey) + Number(ev.shiftKey) + Number(ev.altKey) + Number(ev.metaKey);
+      const token = modTokenFromEvent(ev);
+      if (modCount === 1 && token && (pendingSoloMod === null || pendingSoloMod.code === ev.code)) {
+        pendingSoloMod = { code: ev.code, token };
+        capturingTarget.textContent = `${token}… (отпустите для 1 клавиши)`;
+      } else {
+        pendingSoloMod = null;
+        const held = [];
+        if (ev.ctrlKey) held.push("ctrl");
+        if (ev.shiftKey) held.push("shift");
+        if (ev.altKey) held.push("alt");
+        if (ev.metaKey) held.push("win");
+        capturingTarget.textContent = held.length ? `${held.join("+")}+…` : "Нажмите клавишу…";
+      }
+      return;
+    }
+
+    pendingSoloMod = null;
 
     if (ev.key === "Escape" && !ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey) {
       capturingTarget.classList.remove("recording");
@@ -74,12 +112,17 @@ window.addEventListener(
       return;
     }
 
-    const keyToken = ev.code && ev.code.startsWith("Key")
-      ? ev.code.slice(3).toLowerCase()
-      : ev.code && ev.code.startsWith("Digit")
-      ? ev.code.slice(5)
-      : ev.key;
+    const keyToken =
+      ev.code === "CapsLock" || ev.key === "CapsLock"
+        ? "caps"
+        : ev.code && ev.code.startsWith("Key")
+        ? ev.code.slice(3).toLowerCase()
+        : ev.code && ev.code.startsWith("Digit")
+        ? ev.code.slice(5)
+        : ev.key;
 
+    const target = capturingTarget;
+    capturingTarget = null;
     try {
       const combo = await invoke("format_hotkey", {
         ctrl: ev.ctrlKey,
@@ -88,19 +131,56 @@ window.addEventListener(
         meta: ev.metaKey,
         key: keyToken,
       });
-      capturingTarget.textContent = combo;
-      if (capturingTarget.id === "hotkey-main") {
+      target.textContent = combo;
+      if (target.id === "hotkey-main") {
         currentConfig.hotkey = combo;
-      } else if (capturingTarget.id === "hotkey-paste-last") {
+      } else if (target.id === "hotkey-paste-last") {
         currentConfig.paste_last_hotkey = combo;
       }
       setStatus("Сочетание записано (нажмите «Сохранить настройки»)", "ok");
     } catch (err) {
-      capturingTarget.textContent = capturingTarget.dataset.prevText || "";
+      target.textContent = target.dataset.prevText || "";
       setStatus(String(err), "err");
     } finally {
-      capturingTarget.classList.remove("recording");
-      capturingTarget = null;
+      target.classList.remove("recording");
+    }
+  },
+  true
+);
+
+window.addEventListener(
+  "keyup",
+  async (ev) => {
+    if (!capturingTarget || !pendingSoloMod) return;
+    if (ev.code !== pendingSoloMod.code) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    const token = pendingSoloMod.token;
+    pendingSoloMod = null;
+    const target = capturingTarget;
+    capturingTarget = null;
+
+    try {
+      const combo = await invoke("format_hotkey", {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        key: token,
+      });
+      target.textContent = combo;
+      if (target.id === "hotkey-main") {
+        currentConfig.hotkey = combo;
+      } else if (target.id === "hotkey-paste-last") {
+        currentConfig.paste_last_hotkey = combo;
+      }
+      setStatus("Сочетание записано (нажмите «Сохранить настройки»)", "ok");
+    } catch (err) {
+      target.textContent = target.dataset.prevText || "";
+      setStatus(String(err), "err");
+    } finally {
+      target.classList.remove("recording");
     }
   },
   true
@@ -181,7 +261,7 @@ async function refreshModels() {
           <span class="label">${m.name}</span>
           <span class="hint">${m.description} · ~${m.size_mb} МБ</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div class="model-actions">
           <span class="badge ${m.installed ? "ok" : ""}">${m.installed ? "Скачана" : "Не скачана"}</span>
           ${!m.installed && m.id !== "custom-gguf" ? `<button class="btn" data-dl="${m.id}">Скачать</button>` : ""}
           <button class="btn ${selected ? "btn-primary" : ""}" data-select="${m.id}">${selected ? "Активна" : "Выбрать"}</button>

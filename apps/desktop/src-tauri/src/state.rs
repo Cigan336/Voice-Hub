@@ -77,14 +77,30 @@ pub fn show_overlay_window(app: &AppHandle) {
     let Some(win) = app.get_webview_window("overlay") else {
         return;
     };
+    let (win_w, win_h) = win
+        .outer_size()
+        .map(|s| (s.width as i32, s.height as i32))
+        .unwrap_or((176, 56));
+
+    if let Some(rect) = voicehub_platform::window::active_monitor_work_area() {
+        let x = rect.left + (rect.width - win_w) / 2;
+        let y = rect.top + rect.height - win_h - 28;
+        #[cfg(target_os = "windows")]
+        if let Ok(hwnd) = win.hwnd() {
+            voicehub_platform::window::show_overlay_no_activate(hwnd.0 as isize, x, y);
+            return;
+        }
+        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+        let _ = win.show();
+        return;
+    }
+
     if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
         let mon_pos = monitor.position();
         let mon_size = monitor.size();
-        if let Ok(win_size) = win.outer_size() {
-            let x = mon_pos.x + ((mon_size.width as i32 - win_size.width as i32) / 2);
-            let y = mon_pos.y + mon_size.height as i32 - win_size.height as i32 - 48;
-            let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
-        }
+        let x = mon_pos.x + ((mon_size.width as i32 - win_w) / 2);
+        let y = mon_pos.y + mon_size.height as i32 - win_h - 28;
+        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
     }
     let _ = win.show();
 }
@@ -176,7 +192,7 @@ pub fn start_recording(app: &AppHandle) {
     }
 
     show_overlay_window(app);
-    emit_overlay(app, "recording", "Слушаю… (Esc — отмена)", 0.05, "");
+    emit_overlay(app, "recording", "", 0.05, "");
 
     let (audio_tx, audio_rx) = mpsc::channel::<Vec<f32>>();
     let tx_audio = audio_tx.clone();
@@ -267,7 +283,7 @@ pub fn stop_recording(app: &AppHandle) {
 
     rec.recorder.stop();
     drop(rec.audio_tx.take());
-    emit_overlay(app, "finalizing", "Распознаю…", 0.0, "");
+    emit_overlay(app, "finalizing", "", 0.0, "");
 
     // Join STT worker off the hotkey listener thread so hotkeys stay responsive.
     if let Some(handle) = rec.worker.take() {
@@ -341,17 +357,20 @@ fn run_stt_worker(
     injector: &Arc<Mutex<TextInjector>>,
 ) {
     let post = PostprocessOptions::from_config(cfg);
-    let result: Result<(String, String), String> = if cfg.processing_mode == "server" {
+    let result: Result<(String, String, bool, Option<String>), String> = if cfg.processing_mode
+        == "server"
+    {
         transcribe_via_server(cfg, audio_rx, cancelled)
-            .map(|t| (t, format!("server:{}", cfg.provider)))
+            .map(|t| (t, format!("server:{}", cfg.provider), false, None))
     } else {
         match cfg.provider.as_str() {
             "gigaam" | "gigaam-10k" | "custom" => {
                 transcribe_with_gigaam(app, cfg, audio_rx, cancelled, &post)
-                    .map(|t| (t, cfg.provider.clone()))
+                    .map(|t| (t, cfg.provider.clone(), false, None))
             }
-            _ => transcribe_with_tinyasr(app, cfg, audio_rx, cancelled, &post)
-                .map(|t| (t, "tinyasr".to_string())),
+            _ => transcribe_with_tinyasr(app, cfg, audio_rx, cancelled, &post, injector).map(
+                |(t, already_typed, live_err)| (t, "tinyasr".to_string(), already_typed, live_err),
+            ),
         }
     };
 
@@ -360,7 +379,7 @@ fn run_stt_worker(
     }
 
     match result {
-        Ok((text, used_provider)) => {
+        Ok((text, used_provider, already_typed, live_inject_err)) => {
             let trimmed = text.trim().to_string();
             if trimmed.is_empty() {
                 hide_overlay_window(app);
@@ -372,6 +391,16 @@ fn run_stt_worker(
                 let _ = hist.add(&trimmed, &used_provider, "local");
             }
             let _ = app.emit("history:updated", ());
+
+            if already_typed {
+                if let Some(err) = live_inject_err {
+                    show_overlay_window(app);
+                    emit_overlay(app, "fallback", &trimmed, 0.0, &err);
+                } else {
+                    hide_overlay_window(app);
+                }
+                return;
+            }
 
             let inject_res = {
                 let inj = injector.lock().unwrap_or_else(|e| e.into_inner());
@@ -399,45 +428,58 @@ fn transcribe_with_tinyasr(
     audio_rx: mpsc::Receiver<Vec<f32>>,
     cancelled: &AtomicBool,
     post: &PostprocessOptions,
-) -> Result<String, String> {
+    injector: &Arc<Mutex<TextInjector>>,
+) -> Result<(String, bool, Option<String>), String> {
     let engine = get_or_load_tinyasr(app)?;
     let lang = normalize_lang(&cfg.language);
     let mut session = engine.start_session(&[lang], post.clone());
     let mut committed = Vec::<String>::new();
+    let mut typed_chars: usize = 0;
+    let mut inject_error: Option<String> = None;
+
+    let mut flush_commit = |c: String| {
+        if c.is_empty() {
+            return;
+        }
+        committed.push(c.clone());
+        if inject_error.is_none() {
+            let to_type = if typed_chars > 0 { format!(" {c}") } else { c };
+            let res = {
+                let inj = injector.lock().unwrap_or_else(|e| e.into_inner());
+                inj.type_chunk(&to_type)
+            };
+            match res {
+                Ok(()) => typed_chars += to_type.chars().count(),
+                Err(err) => inject_error = Some(err.to_string()),
+            }
+        }
+    };
 
     while let Ok(chunk) = audio_rx.recv() {
         if cancelled.load(Ordering::Relaxed) {
-            return Ok(String::new());
+            return Ok((String::new(), false, None));
         }
         for ev in session.push_f32(&chunk) {
-            match ev {
-                SttEvent::Partial(p) => {
-                    let display = if committed.is_empty() {
-                        p
-                    } else {
-                        format!("{} {p}", committed.join(" "))
-                    };
-                    emit_overlay(app, "recording", &display, 0.2, "");
-                }
-                SttEvent::Commit(c) => {
-                    committed.push(c);
-                    emit_overlay(app, "recording", &committed.join(" "), 0.2, "");
-                }
-                SttEvent::Done(_) | SttEvent::Error(_) => {}
+            if let SttEvent::Commit(c) = ev {
+                flush_commit(c);
             }
         }
     }
 
     if cancelled.load(Ordering::Relaxed) {
-        return Ok(String::new());
+        return Ok((String::new(), false, None));
     }
 
+    let mut done_text = None;
     for ev in session.finish() {
-        if let SttEvent::Done(text) = ev {
-            return Ok(text);
+        match ev {
+            SttEvent::Commit(c) => flush_commit(c),
+            SttEvent::Done(text) => done_text = Some(text),
+            SttEvent::Partial(_) | SttEvent::Error(_) => {}
         }
     }
-    Ok(committed.join(" "))
+    let final_text = done_text.unwrap_or_else(|| committed.join(" "));
+    Ok((final_text, typed_chars > 0, inject_error))
 }
 
 fn transcribe_with_gigaam(
