@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179" height="28" viewBox="0 0 179 28" role="img" aria-label="Server: Linux / Docker">
+  <title>Server: Linux / Docker</title>
+  <defs>
+    <clipPath id="r"><rect width="179" height="28" rx="7"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="62" height="28" fill="#1E293B"/>
+    <rect x="62" width="117" height="28" fill="#059669"/>
+  </g>
+  <rect x="0.5" y="0.5" width="178" height="27" rx="6.5" fill="none" stroke="rgba(255,255,255,0.14)"/>
+  <text x="31.0" y="18.0" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI,DejaVu Sans,sans-serif" font-size="11.5" font-weight="600">Server</text>
+  <text x="120.5" y="18.0" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI,DejaVu Sans,sans-serif" font-size="11.5" font-weight="700">Linux / Docker</text>
+</svg>

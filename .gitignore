@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets & local runtime state
+.env
+.env.*
+!.env.example
+config.json
+*.db
+*.db-journal
+*.sqlite
+
+# Models & caches
+models/
+hf_cache/
+.cache/
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

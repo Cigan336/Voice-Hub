@@ -1,0 +1,6 @@
+PySide6>=6.7.0
+sounddevice>=0.4.6
+numpy>=1.26.0
+httpx>=0.27.0
+websockets>=13.0
+transcribe-cpp>=0.6.0
