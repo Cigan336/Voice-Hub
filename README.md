@@ -154,7 +154,7 @@ Voice-Hub/
 - **[handy-computer/transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)** — C++/Python-рантайм для запуска GGUF-моделей GigaAM локально на CPU/GPU.
 
 > [!TIP]
-> **Альтернатива без установки всего стека:** если вам не нужен свой Docker-сервер, API для Telegram-бота или кастомный Python-клиент, можно просто скачать готовое приложение **[Hex](https://github.com/anomalyco/hex)** и подключить туда дообученную модель **[GigaAM-Dev-Q8_0.gguf](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF)** командой `hex model import --name 'GigaAM-Dev' GigaAM-Dev-Q8_0.gguf` — этого вполне достаточно для повседневной голосовой диктовки.
+> **Альтернатива без установки всего стека:** если вам не нужен свой Docker-сервер, API для Telegram-бота или кастомный Python-клиент, можно просто скачать готовое приложение **[Hex](https://github.com/anomalyco/hex)** и подключить туда дообученную модель **[GigaAM-Dev-Q8_0.gguf](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF)** командой `hex model import --name 'GigaAM-Dev' GigaAM-Dev-Q8_0.gguf` — этого вполне достаточно для повседневной голосовой диктовки. Однако более легковесный tinyasr распознаёт текст так же довольно точно.
 
 ## Лицензия
 
