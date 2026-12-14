@@ -1,0 +1,292 @@
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::PlatformError;
+
+pub fn sanitize_text(text: &str) -> String {
+    let replaced: String = text
+        .chars()
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+        .collect();
+    let mut out = String::with_capacity(replaced.len());
+    let mut prev_space = false;
+    for ch in replaced.chars() {
+        if ch == ' ' {
+            if !prev_space {
+                out.push(' ');
+            }
+            prev_space = true;
+        } else {
+            out.push(ch);
+            prev_space = false;
+        }
+    }
+    out.trim().to_string()
+}
+
+#[cfg(target_os = "windows")]
+mod imp {
+    use super::*;
+    use std::mem::size_of;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+        KEYEVENTF_UNICODE, SendInput, VK_BACK, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+        VK_V,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    pub fn active_window_id() -> u64 {
+        // SAFETY: Win32 read-only window handle query with no pointers passed.
+        unsafe { GetForegroundWindow() as usize as u64 }
+    }
+
+    pub fn modifiers_held() -> bool {
+        let vks = [
+            VK_CONTROL as i32,
+            VK_SHIFT as i32,
+            VK_MENU as i32,
+            VK_LWIN as i32,
+            VK_RWIN as i32,
+        ];
+        vks.iter().any(|&vk| {
+            // SAFETY: Win32 keyboard state query.
+            (unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000) != 0
+        })
+    }
+
+    fn send_inputs(inputs: &[INPUT]) {
+        if inputs.is_empty() {
+            return;
+        }
+        // SAFETY: `inputs` points to valid initialized INPUT structs for the duration of the call.
+        unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                size_of::<INPUT>() as i32,
+            );
+        }
+    }
+
+    fn key_input(w_vk: u16, w_scan: u16, flags: u32) -> INPUT {
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: w_vk,
+                    wScan: w_scan,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        }
+    }
+
+    pub fn send_unicode(text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let mut inputs = Vec::new();
+        for unit in text.encode_utf16() {
+            inputs.push(key_input(0, unit, KEYEVENTF_UNICODE));
+            inputs.push(key_input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+        }
+        for chunk in inputs.chunks(40) {
+            send_inputs(chunk);
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    pub fn send_backspaces(count: usize) {
+        for _ in 0..count {
+            let pair = [
+                key_input(VK_BACK, 0, 0),
+                key_input(VK_BACK, 0, KEYEVENTF_KEYUP),
+            ];
+            send_inputs(&pair);
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    pub fn paste_via_clipboard(text: &str) -> Result<(), PlatformError> {
+        let mut cb =
+            arboard::Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+        let prev = cb.get_text().ok();
+        cb.set_text(text.to_string())
+            .map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+        thread::sleep(Duration::from_millis(60));
+        let ctrl_v = [
+            key_input(VK_CONTROL, 0, 0),
+            key_input(VK_V, 0, 0),
+            key_input(VK_V, 0, KEYEVENTF_KEYUP),
+            key_input(VK_CONTROL, 0, KEYEVENTF_KEYUP),
+        ];
+        send_inputs(&ctrl_v);
+        thread::sleep(Duration::from_millis(220));
+        if let Some(old) = prev {
+            let _ = cb.set_text(old);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod imp {
+    use super::*;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    pub fn active_window_id() -> u64 {
+        0
+    }
+
+    pub fn modifiers_held() -> bool {
+        false
+    }
+
+    pub fn send_unicode(text: &str) {
+        let _ = inject_linux(text);
+    }
+
+    pub fn send_backspaces(count: usize) {
+        if count == 0 {
+            return;
+        }
+        let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+        if is_wayland {
+            let mut cmd = Command::new("wtype");
+            for _ in 0..count {
+                cmd.args(["-k", "BackSpace"]);
+            }
+            let _ = cmd.status();
+        } else {
+            let args = vec!["BackSpace"; count];
+            let _ = Command::new("xdotool").arg("key").args(args).status();
+        }
+    }
+
+    pub fn paste_via_clipboard(text: &str) -> Result<(), PlatformError> {
+        inject_linux(text)
+    }
+
+    fn inject_linux(text: &str) -> Result<(), PlatformError> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+        if is_wayland {
+            if let Ok(mut child) = Command::new("wtype").arg("-").stdin(Stdio::piped()).spawn() {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+                if child.wait().map(|s| s.success()).unwrap_or(false) {
+                    return Ok(());
+                }
+            }
+        } else if let Ok(status) = Command::new("xdotool")
+            .args(["type", "--clearmodifiers", "--delay", "1", "--", text])
+            .status()
+            && status.success()
+        {
+            return Ok(());
+        }
+
+        // Fallback: copy to clipboard so the user can paste with Ctrl+V.
+        let mut cb =
+            arboard::Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+        cb.set_text(text.to_string())
+            .map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+        Err(PlatformError::Injection(
+            "Текст скопирован в буфер (установите wtype для Wayland или xdotool для X11)"
+                .to_string(),
+        ))
+    }
+}
+
+pub fn active_window_id() -> u64 {
+    imp::active_window_id()
+}
+
+pub fn modifiers_held() -> bool {
+    imp::modifiers_held()
+}
+
+pub fn copy_to_clipboard(text: &str) -> Result<(), PlatformError> {
+    let mut cb = arboard::Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+    cb.set_text(text.to_string())
+        .map_err(|e| PlatformError::Clipboard(e.to_string()))
+}
+
+#[derive(Debug, Default)]
+pub struct TextInjector {
+    target_window_id: u64,
+}
+
+impl TextInjector {
+    pub fn begin_session(&mut self) {
+        self.target_window_id = active_window_id();
+    }
+
+    pub fn type_text(&self, raw_text: &str) -> Result<(), PlatformError> {
+        let text = sanitize_text(raw_text);
+        if text.is_empty() {
+            return Ok(());
+        }
+
+        #[cfg(target_os = "windows")]
+        if self.target_window_id != 0 {
+            let current = active_window_id();
+            if current != 0 && current != self.target_window_id {
+                return Err(PlatformError::FocusChanged);
+            }
+        }
+
+        wait_for_modifiers_release(Duration::from_millis(350));
+
+        if text.chars().count() <= 40 {
+            imp::send_unicode(&text);
+            Ok(())
+        } else {
+            imp::paste_via_clipboard(&text)
+        }
+    }
+
+    pub fn send_backspaces(&self, count: usize) -> Result<(), PlatformError> {
+        if count == 0 {
+            return Ok(());
+        }
+        #[cfg(target_os = "windows")]
+        if self.target_window_id != 0 {
+            let current = active_window_id();
+            if current != 0 && current != self.target_window_id {
+                return Err(PlatformError::FocusChanged);
+            }
+        }
+        wait_for_modifiers_release(Duration::from_millis(350));
+        imp::send_backspaces(count);
+        Ok(())
+    }
+}
+
+fn wait_for_modifiers_release(timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while modifiers_held() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_newlines_and_spaces() {
+        assert_eq!(
+            sanitize_text("первая\r\nвторая\n\nтретья"),
+            "первая вторая третья"
+        );
+        assert_eq!(sanitize_text("  много   пробелов \n "), "много пробелов");
+        assert_eq!(sanitize_text(""), "");
+    }
+}
