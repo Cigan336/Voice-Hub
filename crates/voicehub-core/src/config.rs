@@ -176,6 +176,9 @@ fn def_sound_volume() -> u8 {
 fn def_overlay_position() -> String {
     "bottom_center".to_string()
 }
+fn def_overlay_sensitivity() -> u16 {
+    200
+}
 fn def_sound_preset() -> String {
     "soft".to_string()
 }
@@ -240,6 +243,8 @@ pub struct AppConfig {
     pub sound_preset: String,
     #[serde(default = "def_overlay_position")]
     pub overlay_position: String,
+    #[serde(default = "def_overlay_sensitivity")]
+    pub overlay_sensitivity: u16,
     #[serde(default)]
     pub launch_at_login: bool,
     #[serde(default)]
@@ -280,6 +285,7 @@ impl Default for AppConfig {
             sound_volume: def_sound_volume(),
             sound_preset: def_sound_preset(),
             overlay_position: def_overlay_position(),
+            overlay_sensitivity: def_overlay_sensitivity(),
             launch_at_login: false,
             groq_fallback_key: String::new(),
             llm_cleanup_enabled: false,
@@ -376,12 +382,14 @@ mod tests {
         assert_eq!(loaded.sound_volume, 50);
         assert_eq!(loaded.sound_preset, "soft");
         assert_eq!(loaded.overlay_position, "bottom_center");
+        assert_eq!(loaded.overlay_sensitivity, 200);
 
         let mut cfg = AppConfig::default();
         cfg.shortcut_mode = "hold".to_string();
         cfg.sound_volume = 80;
         cfg.sound_preset = "chime".to_string();
         cfg.overlay_position = "top_right".to_string();
+        cfg.overlay_sensitivity = 300;
         cfg.snippets.insert("мой сервер".into(), "10.0.0.1".into());
         cfg.save(Some(&tmp)).unwrap();
 
@@ -390,6 +398,7 @@ mod tests {
         assert_eq!(reloaded.sound_volume, 80);
         assert_eq!(reloaded.sound_preset, "chime");
         assert_eq!(reloaded.overlay_position, "top_right");
+        assert_eq!(reloaded.overlay_sensitivity, 300);
         assert_eq!(
             reloaded.snippets.get("мой сервер").map(String::as_str),
             Some("10.0.0.1")

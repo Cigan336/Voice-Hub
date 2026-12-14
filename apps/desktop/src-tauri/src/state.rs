@@ -261,12 +261,14 @@ pub fn start_recording(app: &AppHandle) {
     let app_audio = app.clone();
     let app_err = app.clone();
     let mic_idx = cfg.microphone_index.and_then(|v| usize::try_from(v).ok());
+    let sens = f32::from(cfg.overlay_sensitivity.clamp(50, 400)) / 100.0;
 
     let recorder = match AudioRecorder::start(
         mic_idx,
         Arc::new(move |chunk, level| {
             let _ = tx_audio.send(chunk);
-            let _ = app_audio.emit("overlay:level", level);
+            let scaled_level = (level * sens).clamp(0.0, 1.0);
+            let _ = app_audio.emit("overlay:level", scaled_level);
         }),
         Arc::new(move |err| {
             show_overlay_window_sized(&app_err, true);

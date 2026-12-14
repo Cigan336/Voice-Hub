@@ -212,6 +212,12 @@ const volSlider = document.getElementById("sound-volume");
 const volLabel = document.getElementById("sound-volume-label");
 const soundPresetSelect = document.getElementById("sound-preset");
 const overlayPositionSelect = document.getElementById("overlay-position");
+const sensSlider = document.getElementById("overlay-sensitivity");
+const sensLabel = document.getElementById("overlay-sensitivity-label");
+
+sensSlider.addEventListener("input", () => {
+  sensLabel.textContent = `${sensSlider.value}%`;
+});
 
 volSlider.addEventListener("input", () => {
   volLabel.textContent = `${volSlider.value}%`;
@@ -412,6 +418,8 @@ async function loadAll() {
   volLabel.textContent = `${volSlider.value}%`;
   soundPresetSelect.value = cfg.sound_preset || "soft";
   overlayPositionSelect.value = cfg.overlay_position || "bottom_center";
+  sensSlider.value = String(cfg.overlay_sensitivity ?? 200);
+  sensLabel.textContent = `${sensSlider.value}%`;
   document.getElementById("launch-at-login").checked = Boolean(cfg.launch_at_login);
 
   document.getElementById("server-url").value = cfg.server_url || "";
@@ -436,6 +444,7 @@ async function saveCurrentConfig() {
     sound_volume: Number(volSlider.value),
     sound_preset: soundPresetSelect.value || "soft",
     overlay_position: overlayPositionSelect.value || "bottom_center",
+    overlay_sensitivity: Number(sensSlider.value),
     launch_at_login: document.getElementById("launch-at-login").checked,
     server_url: document.getElementById("server-url").value.trim(),
     api_token: document.getElementById("api-token").value.trim(),

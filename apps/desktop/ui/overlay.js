@@ -33,7 +33,7 @@ function drawWave() {
   phase += mode === "finalizing" ? 0.19 : 0.16;
   const levelStep = targetLevel > smoothLevel ? 0.42 : 0.16;
   smoothLevel += (targetLevel - smoothLevel) * levelStep;
-  const reactive = Math.min(1.0, Math.pow(smoothLevel, 0.72) * 1.35);
+  const reactive = Math.min(1.0, Math.pow(smoothLevel, 0.58) * 1.45);
 
   const mid = (bars.length - 1) / 2.0;
 
