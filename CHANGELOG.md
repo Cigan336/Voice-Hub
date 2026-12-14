@@ -7,9 +7,14 @@
 
 Миграция ведётся поэтапно в ветке `feat/rust-rewrite` с проверкой эквивалентности ядра против оригинального Python-кода через [`rust-anything`](https://github.com/erkamyaman/rust-anything).
 
-### Планируется и в работе
-- **Этап 0:** Подготовка ветки `feat/rust-rewrite`, установка Rust (`1.100.1`) и `rust-anything v6.0.0`, первичный аудит `rust-anything analyze`.
-- **Этап 1:** Перенос и верификация ядра `crates/voicehub-core` (`postprocess`, `phonetic`, `AppConfig`, SQLite `HistoryStore`).
+### Выполнено
+- **Этап 0:** Подготовка ветки `feat/rust-rewrite`, установка `rustc 1.100.1` и `rust-anything v6.0.0`, аудит `rust-anything analyze`.
+- **Этап 1 (ядро `voicehub-postprocess` + `voicehub-core`):**
+  - Портированы детерминированная очистка текста и русский фонетический матчер IT-терминов в `crates/voicehub-postprocess` (`fancy-regex` + `regex` + точный порт `difflib.SequenceMatcher::ratio()`).
+  - Пройден полный аудит `rust-anything gate` через PyO3-мост `rust/postprocess-rs`: **1064/1064** записанных кейсов совпали (0% fallback), **115** свежих и **200** возмущённых входов прошли проверку, ускорение `phonetic_key` в **3.3x** и `apply_phonetic_glossary` в **8.2x** (отчёт в `rust/postprocess-rs/report/REPORT.md`).
+  - Портированы `AppConfig` (с обратной совместимостью `config.json` v1 и новыми полями v2: `shortcut_mode`, `paste_last_hotkey`, `sound_volume`, `launch_at_login`), парсер хоткеев `parse_hotkey` и SQLite-хранилище `HistoryStore` (с поиском и совместимостью схемы `history.db`) в `crates/voicehub-core`.
+
+### Планируется далее
 - **Этап 2:** Нативный STT-крейт `crates/voicehub-stt` (`tinyasr` из коробки + `transcribe-cpp` для `GigaAM-Dev` и кастомных `.gguf`).
 - **Этап 3:** Кроссплатформенный системный слой (Windows + Linux X11/Wayland, `cpal`-звуки с громкостью, интерактивные хоткеи Hold/Tap).
 - **Этап 4:** Десктоп-интерфейс на Tauri v2 + автосборка `.exe` / `.deb` / `.AppImage` в GitHub Actions.
