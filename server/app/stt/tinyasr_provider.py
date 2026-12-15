@@ -5,7 +5,9 @@ import inspect
 import json
 import logging
 from pathlib import Path
+import re
 import sys
+import tempfile
 from typing import Awaitable, Callable
 
 from app.postprocess.deterministic import apply_deterministic_cleanup
@@ -189,39 +191,59 @@ class TinyASRLibrary:
         lib.tinyasr_file_free.restype = None
 
 
-async def decode_audio_to_f32le(audio_bytes: bytes, timeout_sec: float = 30.0) -> bytes:
-    """Decode any audio/video container (OGG/MP3/MP4/WAV/FLAC) into 16kHz mono f32le PCM."""
-    proc = await asyncio.create_subprocess_exec(
-        "ffmpeg",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        "pipe:0",
-        "-f",
-        "f32le",
-        "-acodec",
-        "pcm_f32le",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "pipe:1",
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(audio_bytes), timeout=timeout_sec)
-    except asyncio.TimeoutError as exc:
-        proc.kill()
-        await proc.wait()
-        raise RuntimeError("ffmpeg decode timed out") from exc
+_SAFE_EXT_RE = re.compile(r"^\.[a-z0-9]{1,8}$")
 
-    if proc.returncode != 0:
-        err_text = stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"ffmpeg decode failed: {err_text or f'exit {proc.returncode}'}")
-    return stdout
+
+async def decode_audio_to_f32le(
+    audio_bytes: bytes,
+    timeout_sec: float = 30.0,
+    filename: str = "audio.bin",
+) -> bytes:
+    """Decode any audio/video container (OGG/MP3/MP4/WAV/FLAC) into 16kHz mono f32le PCM."""
+    raw_ext = Path(filename).suffix.lower()
+    suffix = raw_ext if _SAFE_EXT_RE.match(raw_ext) else ".bin"
+
+    tmp_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="voicehub_", suffix=suffix, delete=False) as tmp:
+            tmp.write(audio_bytes)
+            tmp_path = tmp.name
+
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            tmp_path,
+            "-vn",
+            "-f",
+            "f32le",
+            "-acodec",
+            "pcm_f32le",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "pipe:1",
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        except asyncio.TimeoutError as exc:
+            proc.kill()
+            await proc.wait()
+            raise RuntimeError("ffmpeg decode timed out") from exc
+
+        if proc.returncode != 0:
+            err_text = stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(f"ffmpeg decode failed: {err_text or f'exit {proc.returncode}'}")
+        return stdout
+    finally:
+        if tmp_path is not None:
+            Path(tmp_path).unlink(missing_ok=True)
 
 
 def _float_ptr(samples: array):
@@ -361,7 +383,7 @@ class TinyASRSTTProvider(STTProvider):
     ) -> TranscribeResult:
         if not self.is_configured:
             raise RuntimeError(self.load_error or "tinyasr is not configured on the server")
-        raw_f32 = await decode_audio_to_f32le(audio_bytes)
+        raw_f32 = await decode_audio_to_f32le(audio_bytes, filename=filename)
         samples = f32le_bytes_to_float32_array(raw_f32)
         return await asyncio.to_thread(self._run_file_pass, samples, language)
 

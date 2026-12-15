@@ -117,7 +117,7 @@ class GigaAMSTTProvider(STTProvider):
     ) -> TranscribeResult:
         if not self.is_configured:
             raise RuntimeError(self.load_error or "GigaAM-Dev is not configured on the server")
-        raw_f32 = await decode_audio_to_f32le(audio_bytes)
+        raw_f32 = await decode_audio_to_f32le(audio_bytes, filename=filename)
         samples = f32le_bytes_to_float32_array(raw_f32)
         return await asyncio.to_thread(self._run_offline, samples, language)
 
